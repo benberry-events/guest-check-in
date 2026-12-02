@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Guest Check In</title>
+<style>
+/* Layout: a door-side tool. Sticky search bar under a live count band, one scrolling list of people, sheets slide up for party / add / import. */
+:root {
+  --bg: #F2F3F6;
+  --surface: #FFFFFF;
+  --surface-2: #F7F8FA;
+  --ink: #141820;
+  --muted: #5B6372;
+  --line: #DCE0E7;
+  --accent: #2446CC;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E5EAFB;
+  --ok: #12764A;
+  --ok-ink: #FFFFFF;
+  --ok-soft: #DCF2E6;
+  --warn: #9A5500;
+  --warn-soft: #FBEDD6;
+  --bad: #B3261E;
+  --bad-soft: #FBE2DF;
+  --emp: #2446CC;
+  --emp-soft: #E5EAFB;
+  --gst: #8A4A00;
+  --gst-soft: #FAE9D2;
+  --add: #6B3FA0;
+  --add-soft: #EFE6FA;
+  --scrim: rgba(12, 15, 22, .45);
+  --shadow: 0 1px 2px rgba(16, 22, 40, .06), 0 8px 24px rgba(16, 22, 40, .08);
+  --font-display: Arial, Helvetica, sans-serif;
+  --font-body: Arial, Helvetica, sans-serif;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0F1217; --surface: #181C23; --surface-2: #1E232B; --ink: #ECEFF4; --muted: #9AA3B2; --line: #2C323C;
+    --accent: #7D97FF; --accent-ink: #0D1230; --accent-soft: #1F2747;
+    --ok: #4CC98A; --ok-ink: #062314; --ok-soft: #143326; --warn: #F0B45A; --warn-soft: #3A2A12; --bad: #FF8A80; --bad-soft: #3D1A18;
+    --emp: #9FB2FF; --emp-soft: #1F2747; --gst: #F0B868; --gst-soft: #3A2A12; --add: #C9A6F5; --add-soft: #2C2040;
+    --scrim: rgba(0, 0, 0, .6); --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0F1217; --surface: #181C23; --surface-2: #1E232B; --ink: #ECEFF4; --muted: #9AA3B2; --line: #2C323C;
+  --accent: #7D97FF; --accent-ink: #0D1230; --accent-soft: #1F2747;
+  --ok: #4CC98A; --ok-ink: #062314; --ok-soft: #143326; --warn: #F0B45A; --warn-soft: #3A2A12; --bad: #FF8A80; --bad-soft: #3D1A18;
+  --emp: #9FB2FF; --emp-soft: #1F2747; --gst: #F0B868; --gst-soft: #3A2A12; --add: #C9A6F5; --add-soft: #2C2040;
+  --scrim: rgba(0, 0, 0, .6); --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { padding-top: env(safe-area-inset-top, 0px); }
+body { margin: 0; }
+[hidden] { display: none !important; }
+#login { position: fixed; inset: 0; z-index: 80; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+#login form { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 24px; width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px; }
+.field input[type=password] { font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); width: 100%; min-height: 46px; }
+#login .btn { justify-content: center; min-height: 48px; font-size: 16px; }
+.login-err { background: var(--bad-soft); color: var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--surface); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 920px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* Top bar */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top .wrap { padding-block: 12px; display: flex; flex-direction: column; gap: 12px; }
+.bar1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 20px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; margin: 0; }
+.band-mark { width: 30px; height: 14px; border-radius: 4px; background: var(--accent); position: relative; flex: none; }
+.band-mark::after { content: ""; position: absolute; right: 5px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--surface); }
+.sync { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.sync.live i { background: var(--ok); }
+.sync.warn i { background: var(--warn); }
+.tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 14px; font-weight: 600; font-size: 14px; min-height: 42px; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Count band */
+.stats { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr); gap: 16px 24px; align-items: center; }
+.headline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.headline .big { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1; letter-spacing: -.02em; }
+.headline .of { color: var(--muted); font-size: 15px; }
+.headline .of b { color: var(--ink); }
+.meter { height: 10px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; display: flex; margin-top: 8px; }
+.meter span { display: block; height: 100%; }
+.meter .m-yes { background: var(--ok); }
+.meter .m-extra { background: var(--warn); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.tile .k { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); line-height: 1.25; }
+.tile .v { font-family: var(--font-display); font-weight: 600; font-size: 22px; line-height: 1.15; }
+.tile .s { font-size: 12px; color: var(--muted); }
+.tile.ok .v { color: var(--ok); }
+.tile.warn .v { color: var(--warn); }
+
+/* Search */
+.searchrow { display: flex; gap: 8px; align-items: center; }
+.search { position: relative; flex: 1; min-width: 0; }
+.search input { width: 100%; font-size: 18px; padding: 13px 48px 13px 44px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface-2); min-height: 52px; }
+.search input:focus { border-color: var(--accent); outline: none; background: var(--surface); }
+.search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: var(--muted); pointer-events: none; }
+.search .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
+.search .clear:hover { background: var(--line); }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; min-height: 34px; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.chip .num { opacity: .7; margin-left: 4px; }
+
+/* Notices */
+.notice { margin: 4px 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+.notice b { color: var(--warn); }
+
+/* List */
+main .wrap { padding-block: 12px 96px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 10px 10px 4px; }
+.row.is-in { background: var(--ok-soft); border-color: transparent; }
+.who { text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 8px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.who:hover { background: var(--surface-2); }
+.row.is-in .who:hover { background: rgba(0,0,0,.04); }
+.nm { font-weight: 650; font-weight: 600; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.nm mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.badge.E { background: var(--emp-soft); color: var(--emp); }
+.badge.G { background: var(--gst-soft); color: var(--gst); }
+.badge.A { background: var(--add-soft); color: var(--add); }
+.rsvp { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); }
+.rsvp.yes { border-color: var(--ok); color: var(--ok); }
+.rel { overflow-wrap: anywhere; }
+.act { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.ci { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; font-weight: 700; font-size: 16px; padding: 12px 18px; min-height: 48px; min-width: 116px; }
+.ci:hover { filter: brightness(1.07); }
+.ci[disabled] { opacity: .5; }
+.inpill { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.inpill .t1 { color: var(--ok); font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 5px; }
+.inpill .t2 { color: var(--muted); font-size: 12px; }
+.undo { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 40px; }
+.undo:hover { color: var(--bad); border-color: var(--bad); }
+.confirm { grid-column: 1 / -1; background: var(--bad-soft); border-radius: 10px; padding: 10px 12px; margin-left: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.confirm p { margin: 0; flex: 1 1 220px; }
+.confirm .btns { display: flex; gap: 8px; }
+.party { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.party .list { gap: 0; }
+.party .row, .party .row.is-in { border: 0; border-radius: 0; }
+.party .row + .row { border-top: 1px solid var(--line); }
+.party .row.sub { padding-left: 26px; }
+.party .foot { border-top: 1px solid var(--line); padding: 10px; display: flex; justify-content: flex-end; }
+.role { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hoststat { align-self: flex-start; display: inline-flex; align-items: center; border-radius: 6px; padding: 4px 8px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.hoststat.ok { background: var(--ok-soft); color: var(--ok); }
+.row.is-in .hoststat.ok { padding-left: 0; }
+.hoststat.no { background: var(--bad-soft); color: var(--bad); }
+.blocked { color: var(--bad); border: 1px solid var(--bad); border-radius: 10px; font-weight: 700; font-size: 14px; padding: 10px 14px; min-height: 48px; min-width: 116px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.more { text-align: center; color: var(--muted); font-size: 14px; padding: 12px; }
+
+.empty { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r); padding: 28px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.empty h2 { font-family: var(--font-display); font-size: 20px; margin: 0; text-wrap: balance; }
+.empty p { margin: 0; color: var(--muted); max-width: 52ch; }
+.empty .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+
+/* Sheets */
+.sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.sheet { position: relative; background: var(--surface); width: 100%; max-width: 720px; max-height: calc(100% - 40px - env(safe-area-inset-top, 0px)); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); display: flex; flex-direction: column; animation: up .18s ease-out; }
+@media (min-width: 760px) { .sheet-wrap { align-items: center; } .sheet { border-radius: 18px; max-height: calc(100% - 64px); } }
+@keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.sheet header { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.sheet header h2 { font-family: var(--font-display); font-size: 20px; margin: 0; flex: 1; min-width: 0; text-wrap: balance; }
+.sheet .x { width: 40px; height: 40px; border-radius: 10px; border: 0; background: var(--surface-2); font-size: 22px; line-height: 1; color: var(--muted); flex: none; }
+.sheet .body { padding: 16px 20px calc(20px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.sheet .list .row { border-color: var(--line); }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label, .field > .lbl { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.field input[type=text], .field select, .field textarea { font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); width: 100%; min-height: 46px; }
+.field textarea { min-height: 110px; font-family: var(--font-body); font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg label { padding: 10px 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--ink); color: var(--surface); }
+.seg label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.dupe { background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.dupe ul { margin: 6px 0 0; padding-left: 18px; }
+.dupe button { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; }
+.formrow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+.warnbox { background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.okbox { background: var(--ok-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.partybar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.recent-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+
+/* Toast */
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--surface); padding: 12px 16px; border-radius: 12px; box-shadow: var(--shadow); font-weight: 600; width: max-content; max-width: calc(100% - 32px); pointer-events: none; display: flex; gap: 12px; align-items: center; }
+.toast.ok { background: var(--ok); color: var(--ok-ink); }
+.toast.bad { background: var(--bad); color: #fff; }
+
+@media (max-width: 720px) {
+  .stats { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .headline .big { font-size: 34px; }
+  .tools .btn .lbl-long { display: none; }
+  /* phones: give the screen to the results while someone is searching */
+  .top:not(.searching) { position: static; }
+  .top.searching .bar1, .top.searching .tiles, .top.searching .meter { display: none; }
+  .top.searching .headline .big { font-size: 22px; }
+}
+@media (max-width: 480px) {
+  .row { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .act { justify-content: stretch; padding: 0 6px 4px; }
+  .act .ci, .act .blocked, .party .foot .btn { flex: 1; justify-content: center; }
+  .act .inpill { flex: 1; align-items: flex-start; }
+  .tile .v { font-size: 19px; }
+  .stats-collapsed .tiles { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <form id="login-form">
+    <h1 class="brand"><span class="band-mark" aria-hidden="true"></span>Guest Check In</h1>
+    <div class="login-err" id="login-err" role="alert" hidden></div>
+    <div class="field"><label for="login-pass">Door passcode</label><input type="password" id="login-pass" autocomplete="current-password" required></div>
+    <div class="field"><label for="login-device">Name this device (optional)</label><input type="text" id="login-device" autocomplete="off" maxlength="40" placeholder="e.g. Front door iPad 1"></div>
+    <button class="btn primary" type="submit" id="login-go">Open guest list</button>
+  </form>
+</div>
+
+<header class="top">
+  <div class="wrap">
+    <div class="bar1">
+      <h1 class="brand"><span class="band-mark" aria-hidden="true"></span>Guest Check In</h1>
+      <span id="sync" class="sync"><i></i><span id="sync-text">Connecting</span></span>
+      <div class="tools">
+        <button class="btn" id="btn-recent" type="button">Recent</button>
+        <button class="btn" id="btn-add" type="button">+ Add<span class="lbl-long">&nbsp;person</span></button>
+        <button class="btn" id="btn-lock" type="button">Lock</button>
+      </div>
+    </div>
+    <section class="stats" id="stats" aria-label="Attendance">
+      <div>
+        <div class="headline"><span class="big num" id="st-in">0</span><span class="of">checked in · of <b class="num" id="st-yes">0</b> RSVP Yes</span></div>
+        <div class="meter" id="meter" role="img" aria-label="Checked in compared to RSVP yes"><span class="m-yes" id="m-yes" style="width:0%"></span><span class="m-extra" id="m-extra" style="width:0%"></span></div>
+      </div>
+      <div class="tiles">
+        <div class="tile ok"><div class="k">RSVP Yes arrived</div><div class="v num" id="st-arr">0</div><div class="s num" id="st-arr-pct">0%</div></div>
+        <div class="tile"><div class="k">Still expected</div><div class="v num" id="st-exp">0</div><div class="s">RSVP Yes, not in</div></div>
+        <div class="tile warn"><div class="k">In, no RSVP Yes</div><div class="v num" id="st-extra">0</div><div class="s num" id="st-added">0 added at door</div></div>
+        <div class="tile"><div class="k">Employees · Guests</div><div class="v num" id="st-eg">0 · 0</div><div class="s num" id="st-total">0 on list</div></div>
+      </div>
+    </section>
+    <div class="searchrow">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search employee or guest name" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" aria-label="Search by name">
+        <button class="clear" id="q-clear" type="button" aria-label="Clear search" hidden>×</button>
+      </div>
+    </div>
+    <div class="chips" id="chips" role="toolbar" aria-label="Filter">
+      <button class="chip" data-f="all" aria-pressed="true">Everyone<span class="num" id="c-all"></span></button>
+      <button class="chip" data-f="expected" aria-pressed="false">Expected<span class="num" id="c-expected"></span></button>
+      <button class="chip" data-f="in" aria-pressed="false">Checked in<span class="num" id="c-in"></span></button>
+      <button class="chip" data-f="norsvp" aria-pressed="false">No RSVP Yes<span class="num" id="c-norsvp"></span></button>
+      <button class="chip" data-f="added" aria-pressed="false">Added at door<span class="num" id="c-added"></span></button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div id="notice"></div>
+    <ul class="list" id="list" aria-live="polite"></ul>
+    <div id="list-foot"></div>
+  </div>
+</main>
+
+<!-- Party sheet -->
+<div class="sheet-wrap" id="sh-party" hidden>
+  <div class="scrim" data-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="party-title">
+    <header><h2 id="party-title">Party</h2><button class="x" type="button" data-close aria-label="Close">×</button></header>
+    <div class="body" id="party-body"></div>
+  </section>
+</div>
+
+<!-- Recent sheet -->
+<div class="sheet-wrap" id="sh-recent" hidden>
+  <div class="scrim" data-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="recent-title">
+    <header><h2 id="recent-title">Recent check-ins</h2><button class="x" type="button" data-close aria-label="Close">×</button></header>
+    <div class="body" id="recent-body"></div>
+  </section>
+</div>
+
+<!-- Add sheet -->
+<div class="sheet-wrap" id="sh-add" hidden>
+  <div class="scrim" data-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <header><h2 id="add-title">Add someone not on the list</h2><button class="x" type="button" data-close aria-label="Close">×</button></header>
+    <form class="body" id="add-form" novalidate>
+      <div class="field"><label for="add-name">Full name</label><input type="text" id="add-name" autocomplete="off" autocapitalize="words" required></div>
+      <div id="add-dupe"></div>
+      <div class="field"><span class="lbl">They are</span>
+        <div class="seg" role="radiogroup" aria-label="Type">
+          <label><input type="radio" name="add-type" id="add-type-e" value="E" checked>Employee</label>
+          <label><input type="radio" name="add-type" id="add-type-g" value="G">Guest</label>
+        </div>
+      </div>
+      <div class="field" id="add-host-field" hidden><label for="add-host">Guest of (employee)</label><input type="text" id="add-host" list="emp-names" autocomplete="off" autocapitalize="words"><datalist id="emp-names"></datalist></div>
+      <div class="field"><label for="add-note">Note (optional)</label><input type="text" id="add-note" autocomplete="off" placeholder="e.g. Approved by Dana at the door"></div>
+      <label class="check"><input type="checkbox" id="add-checkin" checked>Check them in now</label>
+      <div class="formrow"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="add-submit">Add person</button></div>
+    </form>
+  </section>
+</div>
+
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script>
+(() => {
+"use strict";
+// The Google Sheet's web app address. It holds the names and checks the passcode; nothing private lives in this file.
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbxy2C57FlDpI1wLeN5EmauXk7jrCytgfm5w6qrc2c1HlNzfkleP_FOxR4O7ZA6r1_Vusg/exec";
+const POLL_MS = 6000;       // while someone is using this device
+const POLL_IDLE_MS = 20000; // after five quiet minutes
+const LIST_MAX = 80;       // rows rendered at once
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u2018\u2019]/g, "'").replace(/[\u0300-\u036F]/g, "").toLowerCase().replace(/[^a-z0-9@.\s'-]/g, " ").replace(/['.-]/g, "").replace(/\s+/g, " ").trim();
+const fmt = (n) => Number(n || 0).toLocaleString();
+const timeOf = (iso) => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const store = { get(k) { try { return localStorage.getItem("guest-check-in." + k) || ""; } catch { return ""; } }, set(k, v) { try { v ? localStorage.setItem("guest-check-in." + k, v) : localStorage.removeItem("guest-check-in." + k); } catch {} } };
+
+/* ---------- state ---------- */
+const S = {
+  pass: store.get("pass"), device: store.get("device"), ready: false, stale: false, canWrite: true,
+  list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(),
+  people: [], byId: new Map(), guestsByHost: new Map(), empByName: new Map(),
+  q: "", filter: "all", confirmUndo: null, pending: new Set(),
+  partyId: null, partyConfirmRemove: null,
+};
+
+/* ---------- talking to the sheet ---------- */
+async function call(action, extra) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const res = await fetch(SHEET_URL, { method: "POST", body: JSON.stringify({ action, pass: S.pass, device: S.device, listSig: S.listSig, stateSig: S.stateSig, ...extra }), signal: ctl.signal });
+    const r = await res.json();
+    if (!r.ok) throw { code: r.error };
+    return r;
+  } finally { clearTimeout(t); }
+}
+function take(r) {
+  if (r.list) { S.list = r.list; S.listSig = r.listSig; }
+  if (r.state) { S.added = r.state.added; S.kept = r.state.kept; S.ci = new Map(Object.entries(r.state.ci)); S.stateSig = r.stateSig; }
+  S.ready = true; S.stale = false; misses = 0;
+  if (r.list || r.state) rebuild(); else schedule();
+}
+
+let pollT = 0, polling = false, misses = 0, epoch = 0, lastTouch = Date.now();
+["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => { const idle = Date.now() - lastTouch > 300000; lastTouch = Date.now(); if (idle) poll(); }, true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+async function poll() {
+  if (polling || !S.pass || document.hidden) return;
+  polling = true; clearTimeout(pollT);
+  const at = epoch;
+  try {
+    const r = await call("state");
+    if (at === epoch && !sending) take(r); // an answer that started before our own change would briefly undo it on screen
+  } catch (e) {
+    if (e && (e.code === "pass" || e.code === "setup")) { polling = false; lockOut(e.code); return; }
+    if (++misses >= 2) { S.stale = true; schedule(); }
+  }
+  polling = false; clearTimeout(pollT);
+  pollT = setTimeout(poll, Date.now() - lastTouch > 300000 ? POLL_IDLE_MS : POLL_MS);
+}
+
+// Changes go one request at a time, in the order they were tapped. Resolves to one answer per change, or null if it couldn't be saved.
+let waiting = [], sending = false;
+function send(ops) { return new Promise((res) => { waiting.push({ ops, res }); flush(); }); }
+async function flush() {
+  if (sending || !waiting.length) return;
+  sending = true; const batch = waiting; waiting = [];
+  const ops = batch.flatMap((b) => b.ops); let r = null, tries = 0;
+  while (!r && tries < 3) {
+    try { r = await call("do", { ops }); }
+    catch (e) {
+      if (e && (e.code === "pass" || e.code === "setup")) { lockOut(e.code); break; }
+      if (++tries < 3) await wait(800 * tries);
+    }
+  }
+  epoch++; sending = false;
+  if (r && S.pass) take(r); else poll();
+  let k = 0;
+  for (const b of batch) { const part = r && r.results.slice(k, k += b.ops.length); b.res(part && (tries ? part.map((x) => (x === "already" ? "ok" : x)) : part)); }
+  flush();
+}
+
+/* ---------- passcode ---------- */
+function lockOut(why) {
+  S.pass = ""; store.set("pass", ""); clearTimeout(pollT); epoch++;
+  Object.assign(S, { ready: false, list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(), q: "" });
+  $("q").value = ""; $("q-clear").hidden = true; document.querySelectorAll(".sheet-wrap").forEach((s) => { s.hidden = true; });
+  $("login-pass").value = ""; $("login-device").value = S.device; $("login").hidden = false;
+  loginError(why === "pass" ? "That passcode isn't right. Check it and try again." : why === "setup" ? "No door passcode has been set in the Google Sheet yet." : "");
+  rebuild();
+}
+function loginError(msg) { $("login-err").textContent = msg; $("login-err").hidden = !msg; }
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const b = $("login-go"); if (b.disabled) return;
+  S.pass = $("login-pass").value.trim(); S.device = $("login-device").value.trim();
+  if (!S.pass) return;
+  b.disabled = true; b.textContent = "Opening…"; loginError("");
+  try {
+    const r = await call("state");
+    store.set("pass", S.pass); store.set("device", S.device);
+    take(r); $("login").hidden = true; $("login-pass").value = ""; poll();
+  } catch (err) {
+    if (err && (err.code === "pass" || err.code === "setup")) lockOut(err.code);
+    else { S.pass = ""; loginError("Couldn't reach the guest list. Check this device's connection and try again."); }
+  }
+  b.disabled = false; b.textContent = "Open guest list";
+});
+$("btn-lock").addEventListener("click", () => lockOut(""));
+
+function boot() {
+  render();
+  if (S.pass) poll(); else lockOut("");
+}
+
+function setSync(cls, text) { $("sync").className = "sync " + cls; $("sync-text").textContent = text; }
+
+/* ---------- people index ---------- */
+function rebuild() {
+  const people = []; const byId = new Map();
+  const add = (r, extra) => {
+    if (byId.has(r.i)) return;
+    const p = { id: r.i, name: r.n, type: r.t === "G" ? "G" : "E", rsvp: r.r || "", yes: !!r.y, host: r.h || "", alias: r.a || "", note: r.note || "", added: false, kept: false, ...extra };
+    people.push(p); byId.set(p.id, p);
+  };
+  S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.kept.forEach((r) => add(r, { kept: true }));
+  const guestsByHost = new Map(); const empByName = new Map();
+  for (const p of people) {
+    p.nn = norm(p.name); p.hn = norm(p.host);
+    p.hay = " " + p.nn + " " + norm(p.alias) + " ";
+    if (p.type === "G" && p.hn) { if (!guestsByHost.has(p.hn)) guestsByHost.set(p.hn, []); guestsByHost.get(p.hn).push(p); }
+    if (p.type === "E") { if (!empByName.has(p.nn)) empByName.set(p.nn, []); empByName.get(p.nn).push(p); }
+  }
+  people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  Object.assign(S, { people, byId, guestsByHost, empByName });
+  const dl = $("emp-names"); const names = [...empByName.values()].map((a) => a[0].name).slice(0, 3000);
+  dl.innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join("");
+  schedule();
+}
+
+const isIn = (p) => { const c = S.ci.get(p.id); return !!(c && c.in); };
+
+function counts() {
+  let inN = 0, yesN = 0, arr = 0, inE = 0, inG = 0, added = 0, addedIn = 0;
+  for (const p of S.people) {
+    const i = isIn(p);
+    if (p.yes) yesN++;
+    if (p.added) added++;
+    if (i) { inN++; if (p.yes) arr++; if (p.type === "E") inE++; else inG++; if (p.added) addedIn++; }
+  }
+  return { total: S.people.length, inN, yesN, arr, extra: inN - arr, expected: yesN - arr, inE, inG, added, addedIn };
+}
+
+/* ---------- search & filter ---------- */
+function results() {
+  const toks = norm(S.q).split(" ").filter(Boolean);
+  const f = S.filter;
+  const out = [];
+  for (const p of S.people) {
+    if (f === "in" && !isIn(p)) continue;
+    if (f === "expected" && (!p.yes || isIn(p))) continue;
+    if (f === "norsvp" && p.yes) continue;
+    if (f === "added" && !p.added) continue;
+    if (toks.length) {
+      let score = 0, ok = true;
+      for (const t of toks) {
+        if (p.hay.includes(" " + t)) continue;
+        if (p.hay.includes(t)) { score += 1; continue; }
+        if (p.hn && (" " + p.hn).includes(" " + t)) { score += 3; continue; }
+        ok = false; break;
+      }
+      if (!ok) continue;
+      if (!p.nn.startsWith(toks[0])) score += 0.5;
+      out.push([score, p]);
+    } else out.push([0, p]);
+  }
+  if (toks.length) out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name));
+  if (f === "in" && !toks.length) out.sort((a, b) => String(S.ci.get(b[1].id)?.at || "").localeCompare(String(S.ci.get(a[1].id)?.at || "")));
+  return group(out);
+}
+
+// One entry per party: a matching host brings their guests along; a guest found without their host leads their own entry.
+function group(scored) {
+  const matched = new Set(scored.map(([, p]) => p.id));
+  const cards = new Map();
+  for (const [, p] of scored) {
+    const host = p.type === "G" ? hostOf(p) : null;
+    const lead = host && matched.has(host.id) ? host : p;
+    if (!cards.has(lead.id)) cards.set(lead.id, lead);
+  }
+  return [...cards.values()];
+}
+const hostOf = (p) => (p.type === "G" && p.hn && (S.empByName.get(p.hn) || [])[0]) || null;
+const guestsOf = (p) => (p.type === "E" && S.guestsByHost.get(p.nn)) || [];
+const blocked = (p) => { if (p.type !== "G") return false; const h = hostOf(p); return !h || !isIn(h); };
+
+function hl(name) {
+  const toks = norm(S.q).split(" ").filter(Boolean);
+  if (!toks.length) return esc(name);
+  // highlight word-prefix matches on the original text
+  return name.split(/(\s+)/).map((w) => {
+    const nw = norm(w); const t = toks.find((t) => nw.startsWith(t));
+    if (!t || !nw) return esc(w);
+    let cut = 0, acc = "";
+    while (cut < w.length && norm(acc).length < t.length) { acc += w[cut]; cut++; }
+    return "<mark>" + esc(w.slice(0, cut)) + "</mark>" + esc(w.slice(cut));
+  }).join("");
+}
+
+/* ---------- rendering ---------- */
+function relText(p) {
+  if (p.type === "G") return "";
+  const n = guestsOf(p).length;
+  return n ? "Hosting " + n + (n === 1 ? " guest" : " guests") : "";
+}
+function hostLine(p) {
+  if (p.type !== "G") return "";
+  const h = hostOf(p);
+  if (!h) return `<span class="hoststat no">${p.host ? `Host ${esc(p.host)} is not on the list` : "No host listed"}</span>`;
+  return isIn(h)
+    ? `<span class="hoststat ok">Host: ${esc(h.name)} · ✓ Checked in ${esc(timeOf(S.ci.get(h.id).at))}</span>`
+    : `<span class="hoststat no">Host: ${esc(h.name)} · Not checked in</span>`;
+}
+function cardHTML(p) {
+  const host = hostOf(p);
+  const gs = guestsOf(p);
+  if (!host && !gs.length) return rowHTML(p);
+  const rows = host
+    ? rowHTML(p) + rowHTML(host, { sub: true, role: "Their host" })
+    : rowHTML(p) + gs.map((g) => rowHTML(g, { sub: true })).join("");
+  const left = host ? [] : [p, ...gs].filter((m) => !isIn(m));
+  const foot = S.canWrite && left.length > 1 ? `<div class="foot"><button class="btn" type="button" data-act="checkin-all" data-id="${esc(p.id)}">${left.length === 2 && gs.length === 1 ? "Check in host and guest" : "Check in all " + left.length}</button></div>` : "";
+  return `<li class="party"><ul class="list">${rows}</ul>${foot}</li>`;
+}
+function rsvpPill(p) {
+  if (p.added) return "";
+  if (p.yes) return `<span class="rsvp yes">✓ RSVP Yes</span>`;
+  const raw = p.rsvp && p.rsvp.trim();
+  return `<span class="rsvp">${raw ? "RSVP " + esc(raw) : "No RSVP"}</span>`;
+}
+function rowHTML(p, opts = {}) {
+  const c = S.ci.get(p.id); const inn = !!(c && c.in);
+  const rel = relText(p);
+  const badge = `<span class="badge ${p.type}">${p.type === "E" ? "Employee" : "Guest"}</span>`;
+  const addB = p.added ? `<span class="badge A">Added at door</span>` : p.kept ? `<span class="badge A">Not in latest list</span>` : "";
+  const busy = S.pending.has(p.id);
+  const action = inn
+    ? `<span class="inpill"><span class="t1">✓ Checked in</span><span class="t2 num">${esc(timeOf(c.at))}</span></span>${S.canWrite ? `<button class="undo" type="button" data-act="undo" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${busy ? "Saving…" : "Undo"}</button>` : ""}`
+    : busy ? `<button class="ci" type="button" disabled>Saving…</button>`
+    : S.canWrite && blocked(p) ? `<span class="blocked">${hostOf(p) ? "Host must check in first" : "Needs a host"}</span>`
+    : (S.canWrite ? `<button class="ci" type="button" data-act="checkin" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>Check in</button>` : `<span class="hint">Not checked in</span>`);
+  const confirm = S.confirmUndo === p.id && inn ? `<div class="confirm"><p>Undo check-in for <b>${esc(p.name)}</b>? ${guestsOf(p).some(isIn) ? `This also undoes their checked-in guest${guestsOf(p).filter(isIn).length > 1 ? "s" : ""}: <b>${guestsOf(p).filter(isIn).map((g) => esc(g.name)).join(", ")}</b>. Take back all their wristbands.` : "Take back their wristband if one was handed out."}</p><div class="btns"><button class="btn" type="button" data-act="keep">Keep</button><button class="btn danger" type="button" data-act="undo-yes" data-id="${esc(p.id)}">Undo check-in</button></div></div>` : "";
+  const nameHtml = opts.plain ? esc(p.name) : hl(p.name);
+  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
+}
+
+// Only touch the page when something visible changed, so another device's check-in can't swallow a tap here.
+function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
+
+let raf = 0;
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
+
+function render() {
+  const c = counts();
+  $("st-in").textContent = fmt(c.inN);
+  $("st-yes").textContent = fmt(c.yesN);
+  $("st-arr").textContent = fmt(c.arr);
+  $("st-arr-pct").textContent = c.yesN ? Math.round((c.arr / c.yesN) * 100) + "% of RSVP Yes" : "—";
+  $("st-exp").textContent = fmt(c.expected);
+  $("st-extra").textContent = fmt(c.extra);
+  $("st-added").textContent = fmt(c.added) + " added at door";
+  $("st-eg").textContent = fmt(c.inE) + " · " + fmt(c.inG);
+  $("st-total").textContent = fmt(c.total) + " on list";
+  const denom = Math.max(c.yesN, c.inN, 1);
+  $("m-yes").style.width = (c.arr / denom * 100) + "%";
+  $("m-extra").style.width = (c.extra / denom * 100) + "%";
+  $("meter").setAttribute("aria-label", `${c.inN} checked in; ${c.arr} of ${c.yesN} RSVP Yes have arrived`);
+  $("c-all").textContent = fmt(c.total); $("c-in").textContent = fmt(c.inN); $("c-expected").textContent = fmt(c.expected);
+  $("c-norsvp").textContent = fmt(c.total - c.yesN); $("c-added").textContent = fmt(c.added);
+
+  document.querySelector(".top").classList.toggle("searching", !!S.q.trim());
+  setSync(S.stale ? "warn" : S.ready ? "live" : "", S.stale ? "Can't reach list" : S.ready ? "Live" : "Loading list");
+
+  // notices
+  const n = [];
+  if (S.stale) n.push(`<div class="notice"><span><b>Can't reach the guest list right now.</b> Counts may be out of date. Check this device's connection; it will catch up on its own.</span></div>`);
+  setHTML($("notice"), n.join(""));
+
+  const list = $("list"); const foot = $("list-foot");
+  if (!S.people.length) {
+    setHTML(list, "");
+    foot.innerHTML = !S.ready
+      ? `<div class="empty"><h2>Loading the guest list…</h2><p>Names, RSVPs and check-ins will appear here.</p></div>`
+      : `<div class="empty"><h2>No guest list yet</h2><p>Add the guest list to the Google Sheet and it will appear here within a minute.</p></div>`;
+    return;
+  }
+  const res = results();
+  const shown = res.slice(0, LIST_MAX);
+  setHTML(list, shown.map(cardHTML).join(""));
+  if (!res.length) {
+    foot.innerHTML = `<div class="empty"><h2>No match for “${esc(S.q)}”</h2><p>Try a first or last name only, or the host employee's name. Not on the list at all?</p><div class="btns">${S.canWrite ? `<button class="btn primary" type="button" data-act="open-add">Add “${esc(S.q.trim())}”</button>` : ""}${S.filter !== "all" ? `<button class="btn" type="button" data-act="filter-all">Search everyone</button>` : ""}</div></div>`;
+  } else if (res.length > LIST_MAX) {
+    foot.innerHTML = `<div class="more num">Showing the first ${LIST_MAX} of ${fmt(res.length)} results. Type a name to narrow it down.</div>`;
+  } else foot.innerHTML = "";
+
+  if (!$("sh-party").hidden) renderParty();
+  if (!$("sh-recent").hidden) renderRecent();
+}
+
+/* ---------- party sheet ---------- */
+function partyOf(p) {
+  let host = null, members = [];
+  if (p.type === "E") host = p;
+  else if (p.hn) host = (S.empByName.get(p.hn) || [])[0] || null;
+  if (host) members = [host, ...(S.guestsByHost.get(host.nn) || [])];
+  else members = [p, ...((p.hn && S.guestsByHost.get(p.hn)) || [])];
+  const seen = new Set(); return { host, members: members.filter((m) => !seen.has(m.id) && seen.add(m.id)) };
+}
+function renderParty() {
+  const p = S.byId.get(S.partyId); const body = $("party-body");
+  if (!p) { setHTML(body, `<p class="hint">This person is no longer on the list.</p>`); return; }
+  const { host, members } = partyOf(p);
+  $("party-title").textContent = host ? host.name + "'s party" : p.name;
+  const notIn = members.filter((m) => !isIn(m));
+  let h = "";
+  if (members.length > 1) h += `<div class="partybar"><p class="hint num">${members.length} people · ${members.length - notIn.length} checked in</p>${S.canWrite && notIn.length > 1 ? `<button class="btn primary" type="button" data-act="checkin-all" data-id="${esc(p.id)}">Check in all ${notIn.length}</button>` : ""}</div>`;
+  else if (p.type === "G") h += `<p class="hint">${p.host ? `Host “${esc(p.host)}” isn't on the list under that exact name. ` : ""}Guests can only be checked in after their host.</p>`;
+  h += `<ul class="list">${members.map((m) => rowHTML(m, { plain: true })).join("")}</ul>`;
+  const c = S.ci.get(p.id);
+  const det = [];
+  if (p.rsvp && !p.added) det.push(`RSVP answer: <b>${esc(p.rsvp)}</b>`);
+  if (p.note) det.push(`Note: ${esc(p.note)}`);
+  if (c && c.in) det.push(`Checked in at ${esc(timeOf(c.at))}${c.by ? " on " + esc(c.by) : ""}`);
+  else if (c && c.undoneAt) det.push(`Check-in undone at ${esc(timeOf(c.undoneAt))}`);
+  if (det.length) h += `<p class="hint">${esc(p.name)} · ${det.join(" · ")}</p>`;
+  if (p.added && S.canWrite) {
+    h += S.partyConfirmRemove === p.id
+      ? `<div class="confirm" style="margin-left:0"><p>Remove <b>${esc(p.name)}</b> from the list? Use this only for a mistaken entry.</p><div class="btns"><button class="btn" type="button" data-act="remove-cancel">Keep</button><button class="btn danger" type="button" data-act="remove-yes" data-id="${esc(p.id)}">Remove</button></div></div>`
+      : `<div class="formrow"><button class="btn danger" type="button" data-act="remove" data-id="${esc(p.id)}">Remove added person</button></div>`;
+  }
+  setHTML(body, h);
+
+}
+
+/* ---------- recent sheet ---------- */
+function renderRecent() {
+  const items = [];
+  for (const [id, c] of S.ci) { const p = S.byId.get(id); if (p && c.in) items.push([c.at || "", p, c]); }
+  items.sort((a, b) => b[0].localeCompare(a[0]));
+  const top = items.slice(0, 40);
+  setHTML($("recent-body"), top.length
+    ? `<p class="hint">Latest ${top.length} check-ins across all devices. Tap Undo to reverse a mistake.</p><ul class="list">${top.map(([, p]) => rowHTML(p, { plain: true })).join("")}</ul>`
+    : `<p class="hint">No one is checked in yet.</p>`);
+}
+
+/* ---------- actions ---------- */
+const FAIL = "Not saved. Check this device's connection and try again.";
+async function change(ids, ops) {
+  ids.forEach((id) => S.pending.add(id)); schedule();
+  const res = await send(ops);
+  ids.forEach((id) => S.pending.delete(id)); schedule();
+  return res;
+}
+async function checkIn(id) {
+  const p = S.byId.get(id); if (!p || S.pending.has(id) || isIn(p)) return;
+  const res = await change([id], [{ type: "in", id }]); const r = res && res[0];
+  if (r === "ok") toast(`${p.name} is checked in. Hand over a wristband.`, "ok");
+  else if (r === "already") toast(`${p.name} was already checked in on another device. Check before handing over a wristband.`, "bad", 8000);
+  else if (r === "host") toast(`${p.name} can't enter yet. Their host must check in first.`, "bad", 6000);
+  else if (r === "gone") toast(`${p.name} is no longer on the guest list.`, "bad", 6000);
+  else toast(`${p.name}: ${FAIL}`, "bad", 8000);
+}
+async function checkInAll(id) {
+  const p = S.byId.get(id); if (!p) return;
+  const ms = partyOf(p).members.filter((m) => !isIn(m) && !S.pending.has(m.id)); // host is always first
+  if (!ms.length) return;
+  const res = await change(ms.map((m) => m.id), ms.map((m) => ({ type: "in", id: m.id })));
+  if (!res) { toast(FAIL, "bad", 8000); return; }
+  const n = res.filter((r) => r === "ok").length;
+  if (n === ms.length) toast(`${n} checked in. Hand over ${n} wristband${n > 1 ? "s" : ""}.`, "ok");
+  else toast(`${n} of ${ms.length} newly checked in. Look at the list before handing over wristbands.`, "bad", 8000);
+}
+async function undo(id) {
+  const p = S.byId.get(id); if (!p || !isIn(p) || S.pending.has(id)) return;
+  const all = [p, ...guestsOf(p).filter(isIn)]; S.confirmUndo = null;
+  const res = await change(all.map((m) => m.id), [{ type: "out", id }]); // the sheet undoes their guests too
+  if (res && res[0] === "ok") toast(`Check-in undone for ${all.map((m) => m.name).join(" and ")}.`);
+  else toast(FAIL, "bad", 8000);
+}
+
+let toastT = 0;
+function toast(msg, kind = "", ms = 2600) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast " + kind; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ---------- sheets ---------- */
+let lastFocus = null;
+function openSheet(id) { lastFocus = document.activeElement; $(id).hidden = false; const f = $(id).querySelector("input:not([type=radio]),button.x"); setTimeout(() => f && f.focus(), 30); }
+function closeSheet(el) { el.hidden = true; S.partyConfirmRemove = null; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { const open = [...document.querySelectorAll(".sheet-wrap")].find((s) => !s.hidden); if (open) { closeSheet(open); e.preventDefault(); } else if (S.confirmUndo) { S.confirmUndo = null; schedule(); } }
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") { e.preventDefault(); $("q").focus(); }
+});
+
+document.addEventListener("click", (e) => {
+  const closer = e.target.closest("[data-close]");
+  if (closer) { closeSheet(closer.closest(".sheet-wrap")); return; }
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.dataset.id; const act = b.dataset.act;
+  if (act === "checkin") checkIn(id);
+  else if (act === "undo") { S.confirmUndo = id; schedule(); }
+  else if (act === "undo-yes") undo(id);
+  else if (act === "keep") { S.confirmUndo = null; schedule(); }
+  else if (act === "party") { S.partyId = id; S.confirmUndo = null; renderParty(); openSheet("sh-party"); }
+  else if (act === "checkin-all") checkInAll(id);
+
+  else if (act === "open-add") openAdd(S.q.trim());
+  else if (act === "filter-all") setFilter("all");
+  else if (act === "remove") { S.partyConfirmRemove = id; renderParty(); }
+  else if (act === "remove-cancel") { S.partyConfirmRemove = null; renderParty(); }
+  else if (act === "remove-yes") removeAdded(id);
+  else if (act === "use-existing") { $("sh-add").hidden = true; S.partyId = id; renderParty(); openSheet("sh-party"); }
+});
+
+async function removeAdded(id) {
+  const p = S.byId.get(id); if (!p) return;
+  const res = await change([id], [{ type: "remove", id }]); const r = res && res[0];
+  if (r === "ok") { toast(`${p.name} removed.`); closeSheet($("sh-party")); }
+  else if (r === "guests") toast("Undo their guests' check-ins first.", "bad", 5000);
+  else toast(FAIL, "bad", 8000);
+}
+
+/* search */
+const qEl = $("q");
+let qT = 0;
+qEl.addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(() => { S.q = qEl.value; S.confirmUndo = null; $("q-clear").hidden = !S.q; render(); window.scrollTo({ top: 0 }); }, 60); });
+qEl.addEventListener("focus", () => qEl.select());
+$("q-clear").addEventListener("click", () => { qEl.value = ""; S.q = ""; $("q-clear").hidden = true; render(); qEl.focus(); });
+function setFilter(f) { S.filter = f; document.querySelectorAll("#chips .chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.f === f))); try { sessionStorage.setItem("wd-filter", f); } catch {} render(); }
+$("chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) setFilter(c.dataset.f); });
+
+$("btn-recent").addEventListener("click", () => { renderRecent(); openSheet("sh-recent"); });
+$("btn-add").addEventListener("click", () => openAdd(""));
+
+
+/* ---------- add person ---------- */
+function openAdd(prefill) {
+  if (!S.canWrite) { toast("This account can't add people.", "bad"); return; }
+  $("add-form").reset(); $("add-name").value = prefill || ""; $("add-type-e").checked = true; $("add-checkin").checked = true;
+  $("add-host-field").hidden = true; showDupes(); openSheet("sh-add");
+}
+function showDupes() {
+  const nn = norm($("add-name").value); const box = $("add-dupe");
+  if (nn.length < 3) { box.innerHTML = ""; return; }
+  const toks = nn.split(" ");
+  const hits = S.people.filter((p) => toks.every((t) => p.hay.includes(" " + t))).slice(0, 4);
+  box.innerHTML = hits.length ? `<div class="dupe">Already on the list:<ul>${hits.map((p) => `<li><button type="button" data-act="use-existing" data-id="${esc(p.id)}">${esc(p.name)}</button> · ${p.type === "E" ? "Employee" : "Guest"}${isIn(p) ? " · checked in" : ""}</li>`).join("")}</ul></div>` : "";
+}
+$("add-name").addEventListener("input", showDupes);
+document.querySelectorAll('input[name="add-type"]').forEach((r) => r.addEventListener("change", () => { $("add-host-field").hidden = !$("add-type-g").checked; }));
+$("add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("add-name").value.replace(/\s+/g, " ").trim();
+  if (!name) { $("add-name").focus(); toast("Enter a name first.", "bad"); return; }
+  const type = $("add-type-g").checked ? "G" : "E";
+  const host = type === "G" ? $("add-host").value.replace(/\s+/g, " ").trim() : "";
+  const h = type === "G" ? (S.empByName.get(norm(host)) || [])[0] : null;
+  if (type === "G" && !h) { $("add-host").focus(); toast(host ? `“${host}” isn't an employee on the list. Pick the host from the suggestions, or add them first.` : "Enter the guest's host.", "bad", 6000); return; }
+  const id = "a-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const btn = $("add-submit"); if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "Saving…";
+  const wantCi = $("add-checkin").checked; const ops = [{ type: "add", id, name, kind: type, host, note: $("add-note").value.trim() }];
+  if (wantCi) ops.push({ type: "in", id });
+  const res = await send(ops);
+  btn.disabled = false; btn.textContent = "Add person";
+  if (!res) { toast(FAIL, "bad", 8000); return; }
+  if (res[0] !== "ok") { toast(res[0] === "nohost" ? `“${host}” isn't an employee on the list. Pick the host from the suggestions.` : `Couldn't add ${name}. Check the name and try again.`, "bad", 6000); return; }
+  $("sh-add").hidden = true;
+  if (!wantCi) toast(`${name} added to the list.`, "ok");
+  else if (res[1] === "ok") toast(`${name} added and checked in. Hand over a wristband.`, "ok");
+  else toast(`${name} added, not checked in. Their host${h ? ", " + h.name + "," : ""} must check in first.`, "bad", 6000);
+  qEl.value = name; S.q = name; $("q-clear").hidden = false; setFilter("all");
+});
+
+try { const f = sessionStorage.getItem("wd-filter"); if (f && document.querySelector(`#chips [data-f="${f}"]`)) setFilter(f); } catch {}
+boot();
+})();
+</script>
+</body>
+</html>
