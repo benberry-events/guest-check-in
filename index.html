@@ -261,7 +261,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="tools">
         <button class="btn" id="btn-recent" type="button">Recent</button>
         <button class="btn" id="btn-add" type="button">+ Add<span class="lbl-long">&nbsp;person</span></button>
-        <button class="btn" id="btn-lock" type="button">Lock</button>
+        <button class="btn" id="btn-theme" type="button">Light</button> <button class="btn" id="btn-lock" type="button">Lock</button>
       </div>
     </div>
     <section class="stats" id="stats" aria-label="Attendance">
@@ -451,7 +451,7 @@ $("login-form").addEventListener("submit", async (e) => {
   }
   b.disabled = false; b.textContent = "Open guest list";
 });
-$("btn-lock").addEventListener("click", () => lockOut(""));
+$("btn-lock").addEventListener("click", () => lockOut("")); const darkMq = matchMedia("(prefers-color-scheme: dark)"); const isDark = () => (store.get("theme") || (darkMq.matches ? "dark" : "light")) === "dark"; function showTheme() { const t = store.get("theme"); if (t) document.documentElement.dataset.theme = t; $("btn-theme").textContent = isDark() ? "Light" : "Dark"; $("btn-theme").setAttribute("aria-label", isDark() ? "Light mode" : "Dark mode"); } $("btn-theme").addEventListener("click", () => { store.set("theme", isDark() ? "light" : "dark"); showTheme(); }); darkMq.addEventListener("change", showTheme); showTheme();
 
 function boot() {
   render();
@@ -642,7 +642,7 @@ function render() {
   const res = results();
   const shown = res.slice(0, LIST_MAX);
   setHTML(list, shown.map(cardHTML).join(""));
-  if (!res.length) {
+  if (!res.length && !S.q.trim()) { foot.innerHTML = `<div class="empty"><h2>No one here right now</h2><p>Nobody on the list matches this filter.</p><div class="btns"><button class="btn" type="button" data-act="filter-all">Show everyone</button></div></div>`; } else if (!res.length) {
     foot.innerHTML = `<div class="empty"><h2>No match for “${esc(S.q)}”</h2><p>Try a first or last name only, or the host employee's name. Not on the list at all?</p><div class="btns">${S.canWrite ? `<button class="btn primary" type="button" data-act="open-add">Add “${esc(S.q.trim())}”</button>` : ""}${S.filter !== "all" ? `<button class="btn" type="button" data-act="filter-all">Search everyone</button>` : ""}</div></div>`;
   } else if (res.length > LIST_MAX) {
     foot.innerHTML = `<div class="more num">Showing the first ${LIST_MAX} of ${fmt(res.length)} results. Type a name to narrow it down.</div>`;
