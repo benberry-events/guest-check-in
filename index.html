@@ -142,7 +142,7 @@ main .wrap { padding-block: 12px 96px; }
 .badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 .badge.E { background: var(--emp-soft); color: var(--emp); }
 .badge.G { background: var(--gst-soft); color: var(--gst); }
-.badge.A { background: var(--add-soft); color: var(--add); }
+.badge.V { background: #F2C230; color: #241A00; } .search input::-webkit-search-cancel-button { display: none; } .badge.A { background: var(--add-soft); color: var(--add); }
 .rsvp { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); }
 .rsvp.yes { border-color: var(--ok); color: var(--ok); }
 .rel { overflow-wrap: anywhere; }
@@ -287,7 +287,7 @@ tr:last-child td { border-bottom: 0; }
       <button class="chip" data-f="all" aria-pressed="true">Everyone<span class="num" id="c-all"></span></button>
       <button class="chip" data-f="expected" aria-pressed="false">Expected<span class="num" id="c-expected"></span></button>
       <button class="chip" data-f="in" aria-pressed="false">Checked in<span class="num" id="c-in"></span></button>
-      <button class="chip" data-f="norsvp" aria-pressed="false">No RSVP Yes<span class="num" id="c-norsvp"></span></button>
+      <button class="chip" data-f="vip" aria-pressed="false">VIP<span class="num" id="c-vip"></span></button> <button class="chip" data-f="norsvp" aria-pressed="false">No RSVP Yes<span class="num" id="c-norsvp"></span></button>
       <button class="chip" data-f="added" aria-pressed="false">Added at door<span class="num" id="c-added"></span></button>
     </div>
   </div>
@@ -465,7 +465,7 @@ function rebuild() {
   const people = []; const byId = new Map();
   const add = (r, extra) => {
     if (byId.has(r.i)) return;
-    const p = { id: r.i, name: r.n, type: r.t === "G" ? "G" : "E", rsvp: r.r || "", yes: !!r.y, host: r.h || "", alias: r.a || "", note: r.note || "", added: false, kept: false, ...extra };
+    const p = { id: r.i, name: r.n, type: r.t === "G" ? "G" : "E", rsvp: r.r || "", yes: !!r.y, vip: !!r.v, host: r.h || "", alias: r.a || "", note: r.note || "", added: false, kept: false, ...extra };
     people.push(p); byId.set(p.id, p);
   };
   S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.kept.forEach((r) => add(r, { kept: true }));
@@ -505,7 +505,7 @@ function results() {
     if (f === "in" && !isIn(p)) continue;
     if (f === "expected" && (!p.yes || isIn(p))) continue;
     if (f === "norsvp" && p.yes) continue;
-    if (f === "added" && !p.added) continue;
+    if (f === "added" && !p.added) continue; if (f === "vip" && !p.vip) continue;
     if (toks.length) {
       let score = 0, ok = true;
       for (const t of toks) {
@@ -587,7 +587,7 @@ function rowHTML(p, opts = {}) {
   const c = S.ci.get(p.id); const inn = !!(c && c.in);
   const rel = relText(p);
   const badge = `<span class="badge ${p.type}">${p.type === "E" ? "Employee" : "Guest"}</span>`;
-  const addB = p.added ? `<span class="badge A">Added at door</span>` : p.kept ? `<span class="badge A">Not in latest list</span>` : "";
+  const vipB = p.vip ? `<span class="badge V">★ VIP</span>` : ""; const addB = p.added ? `<span class="badge A">Added at door</span>` : p.kept ? `<span class="badge A">Not in latest list</span>` : "";
   const busy = S.pending.has(p.id);
   const action = inn
     ? `<span class="inpill"><span class="t1">✓ Checked in</span><span class="t2 num">${esc(timeOf(c.at))}</span></span>${S.canWrite ? `<button class="undo" type="button" data-act="undo" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${busy ? "Saving…" : "Undo"}</button>` : ""}`
@@ -596,7 +596,7 @@ function rowHTML(p, opts = {}) {
     : (S.canWrite ? `<button class="ci" type="button" data-act="checkin" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>Check in</button>` : `<span class="hint">Not checked in</span>`);
   const confirm = S.confirmUndo === p.id && inn ? `<div class="confirm"><p>Undo check-in for <b>${esc(p.name)}</b>? ${guestsOf(p).some(isIn) ? `This also undoes their checked-in guest${guestsOf(p).filter(isIn).length > 1 ? "s" : ""}: <b>${guestsOf(p).filter(isIn).map((g) => esc(g.name)).join(", ")}</b>. Take back all their wristbands.` : "Take back their wristband if one was handed out."}</p><div class="btns"><button class="btn" type="button" data-act="keep">Keep</button><button class="btn danger" type="button" data-act="undo-yes" data-id="${esc(p.id)}">Undo check-in</button></div></div>` : "";
   const nameHtml = opts.plain ? esc(p.name) : hl(p.name);
-  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
+  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${vipB}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
 }
 
 // Only touch the page when something visible changed, so another device's check-in can't swallow a tap here.
@@ -621,7 +621,7 @@ function render() {
   $("m-extra").style.width = (c.extra / denom * 100) + "%";
   $("meter").setAttribute("aria-label", `${c.inN} checked in; ${c.arr} of ${c.yesN} RSVP Yes have arrived`);
   $("c-all").textContent = fmt(c.total); $("c-in").textContent = fmt(c.inN); $("c-expected").textContent = fmt(c.expected);
-  $("c-norsvp").textContent = fmt(c.total - c.yesN); $("c-added").textContent = fmt(c.added);
+  $("c-vip").textContent = fmt(S.people.filter((p) => p.vip).length); $("c-norsvp").textContent = fmt(c.total - c.yesN); $("c-added").textContent = fmt(c.added);
 
   document.querySelector(".top").classList.toggle("searching", !!S.q.trim());
   setSync(S.stale ? "warn" : S.ready ? "live" : "", S.stale ? "Can't reach list" : S.ready ? "Live" : "Loading list");
