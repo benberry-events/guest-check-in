@@ -220,7 +220,7 @@ tr:last-child td { border-bottom: 0; }
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--surface); padding: 12px 16px; border-radius: 12px; box-shadow: var(--shadow); font-weight: 600; width: max-content; max-width: calc(100% - 32px); pointer-events: none; display: flex; gap: 12px; align-items: center; }
 .toast.ok { background: var(--ok); color: var(--ok-ink); }
-.toast.bad { background: var(--bad); color: #fff; }
+.toast.bad { background: #B3261E; color: #fff; }
 
 @media (max-width: 720px) {
   .stats { grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -350,7 +350,7 @@ tr:last-child td { border-bottom: 0; }
 const SHEET_URL = "https://script.google.com/macros/s/AKfycbxy2C57FlDpI1wLeN5EmauXk7jrCytgfm5w6qrc2c1HlNzfkleP_FOxR4O7ZA6r1_Vusg/exec";
 const POLL_MS = 6000;       // while someone is using this device
 const POLL_IDLE_MS = 20000; // after five quiet minutes
-const LIST_MAX = 80;       // rows rendered at once
+const LIST_MAX = 5000;       // rows rendered at once
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -471,7 +471,7 @@ function rebuild() {
   S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.kept.forEach((r) => add(r, { kept: true }));
   const guestsByHost = new Map(); const empByName = new Map();
   for (const p of people) {
-    p.nn = norm(p.name); p.hn = norm(p.host);
+    p.nn = norm(p.name); p.sk = p.nn.replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop() + " " + p.nn; p.hn = norm(p.host);
     p.hay = " " + p.nn + " " + norm(p.alias) + " ";
     if (p.type === "G" && p.hn) { if (!guestsByHost.has(p.hn)) guestsByHost.set(p.hn, []); guestsByHost.get(p.hn).push(p); }
     if (p.type === "E") { if (!empByName.has(p.nn)) empByName.set(p.nn, []); empByName.get(p.nn).push(p); }
@@ -521,7 +521,7 @@ function results() {
   }
   if (toks.length) out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name));
   if (f === "in" && !toks.length) out.sort((a, b) => String(S.ci.get(b[1].id)?.at || "").localeCompare(String(S.ci.get(a[1].id)?.at || "")));
-  return group(out);
+  const cards = group(out); if (!toks.length && f !== "in") cards.sort((a, b) => a.sk.localeCompare(b.sk)); return cards;
 }
 
 // One entry per party: a matching host brings their guests along; a guest found without their host leads their own entry.
@@ -602,7 +602,7 @@ function rowHTML(p, opts = {}) {
 // Only touch the page when something visible changed, so another device's check-in can't swallow a tap here.
 function setHTML(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
 
-let raf = 0;
+/* The full list is long, so replace only the entries that changed. */ function setList(el, items) { const old = el._items || []; let a = 0, b = 0; while (a < old.length && a < items.length && old[a] === items[a]) a++; while (b < old.length - a && b < items.length - a && old[old.length - 1 - b] === items[items.length - 1 - b]) b++; const gone = old.length - a - b, fresh = items.length - a - b; if (gone === fresh) { for (let i = a; i < a + fresh; i++) if (old[i] !== items[i]) el.children[i].outerHTML = items[i]; } else if (!a && !b) el.innerHTML = items.join(""); else { for (let i = 0; i < gone; i++) el.children[a].remove(); const html = items.slice(a, a + fresh).join(""); if (el.children[a]) el.children[a].insertAdjacentHTML("beforebegin", html); else el.insertAdjacentHTML("beforeend", html); } el._items = items; } let raf = 0;
 function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
 
 function render() {
@@ -633,7 +633,7 @@ function render() {
 
   const list = $("list"); const foot = $("list-foot");
   if (!S.people.length) {
-    setHTML(list, "");
+    setList(list, []);
     foot.innerHTML = !S.ready
       ? `<div class="empty"><h2>Loading the guest list…</h2><p>Names, RSVPs and check-ins will appear here.</p></div>`
       : `<div class="empty"><h2>No guest list yet</h2><p>Add the guest list to the Google Sheet and it will appear here within a minute.</p></div>`;
@@ -641,7 +641,7 @@ function render() {
   }
   const res = results();
   const shown = res.slice(0, LIST_MAX);
-  setHTML(list, shown.map(cardHTML).join(""));
+  setList(list, shown.map(cardHTML));
   if (!res.length && !S.q.trim()) { foot.innerHTML = `<div class="empty"><h2>No one here right now</h2><p>Nobody on the list matches this filter.</p><div class="btns"><button class="btn" type="button" data-act="filter-all">Show everyone</button></div></div>`; } else if (!res.length) {
     foot.innerHTML = `<div class="empty"><h2>No match for “${esc(S.q)}”</h2><p>Try a first or last name only, or the host employee's name. Not on the list at all?</p><div class="btns">${S.canWrite ? `<button class="btn primary" type="button" data-act="open-add">Add “${esc(S.q.trim())}”</button>` : ""}${S.filter !== "all" ? `<button class="btn" type="button" data-act="filter-all">Search everyone</button>` : ""}</div></div>`;
   } else if (res.length > LIST_MAX) {
@@ -706,11 +706,11 @@ async function change(ids, ops) {
   ids.forEach((id) => S.pending.delete(id)); schedule();
   return res;
 }
-async function checkIn(id) {
+const seenBy = (p) => { const c = S.ci.get(p.id); return c && c.in ? ` at ${timeOf(c.at)}${c.by ? " on " + c.by : ""}` : " on another device"; }; const names = (a) => a.map((m) => m.name).join(" and "); async function checkIn(id) {
   const p = S.byId.get(id); if (!p || S.pending.has(id) || isIn(p)) return;
   const res = await change([id], [{ type: "in", id }]); const r = res && res[0];
   if (r === "ok") toast(`${p.name} is checked in. Hand over a wristband.`, "ok");
-  else if (r === "already") toast(`${p.name} was already checked in on another device. Check before handing over a wristband.`, "bad", 8000);
+  else if (r === "already") toast(`${p.name} was already checked in${seenBy(p)}. Check before handing over a wristband.`, "bad", 8000);
   else if (r === "host") toast(`${p.name} can't enter yet. Their host must check in first.`, "bad", 6000);
   else if (r === "gone") toast(`${p.name} is no longer on the guest list.`, "bad", 6000);
   else toast(`${p.name}: ${FAIL}`, "bad", 8000);
@@ -723,7 +723,7 @@ async function checkInAll(id) {
   if (!res) { toast(FAIL, "bad", 8000); return; }
   const n = res.filter((r) => r === "ok").length;
   if (n === ms.length) toast(`${n} checked in. Hand over ${n} wristband${n > 1 ? "s" : ""}.`, "ok");
-  else toast(`${n} of ${ms.length} newly checked in. Look at the list before handing over wristbands.`, "bad", 8000);
+  else if (res.includes("already")) { const dup = ms.filter((m, i) => res[i] === "already"), got = ms.filter((m, i) => res[i] === "ok"); toast(`${names(dup)} ${dup.length > 1 ? "were" : "was"} already checked in${seenBy(dup[0])}. ${got.length ? `Newly checked in: ${names(got)}.` : "Nobody new was checked in."} Check before handing over wristbands.`, "bad", 8000); } else toast(`${n} of ${ms.length} newly checked in. Look at the list before handing over wristbands.`, "bad", 8000);
 }
 async function undo(id) {
   const p = S.byId.get(id); if (!p || !isIn(p) || S.pending.has(id)) return;
