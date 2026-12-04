@@ -178,7 +178,7 @@ main .wrap { padding-block: 12px 96px; }
 .empty .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 
 /* Sheets */
-.sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+.hits { display: flex; flex-direction: column; gap: 6px; } .hits button { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 600; font-size: 16px; } .hits button:hover { background: var(--surface-2); } .hits .hint { flex: none; font-weight: 400; } .hits .picked { color: var(--ok); font-weight: 700; } .sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vt, 0px); height: var(--vh, 100%); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); }
 .sheet { position: relative; background: var(--surface); width: 100%; max-width: 720px; max-height: calc(100% - 40px - env(safe-area-inset-top, 0px)); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); display: flex; flex-direction: column; animation: up .18s ease-out; }
 @media (min-width: 760px) { .sheet-wrap { align-items: center; } .sheet { border-radius: 18px; max-height: calc(100% - 64px); } }
@@ -333,7 +333,7 @@ tr:last-child td { border-bottom: 0; }
           <label><input type="radio" name="add-type" id="add-type-g" value="G">Guest</label>
         </div>
       </div>
-      <div class="field" id="add-host-field" hidden><label for="add-host">Guest of (employee)</label><input type="text" id="add-host" list="emp-names" autocomplete="off" autocapitalize="words"><datalist id="emp-names"></datalist></div>
+      <div class="field" id="add-host-field" hidden><label for="add-host">Guest of (employee)</label><input type="text" id="add-host" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Start typing the employee's name"><div id="host-hits" class="hits" aria-live="polite"></div></div>
       <div class="field"><label for="add-note">Note (optional)</label><input type="text" id="add-note" autocomplete="off" placeholder="e.g. Approved by Dana at the door"></div>
       <label class="check"><input type="checkbox" id="add-checkin" checked>Check them in now</label>
       <div class="formrow"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="add-submit">Add person</button></div>
@@ -478,8 +478,8 @@ function rebuild() {
   }
   people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   Object.assign(S, { people, byId, guestsByHost, empByName });
-  const dl = $("emp-names"); const names = [...empByName.values()].map((a) => a[0].name).slice(0, 3000);
-  dl.innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join("");
+  
+  
   schedule();
 }
 
@@ -760,7 +760,7 @@ document.addEventListener("click", (e) => {
   else if (act === "party") { S.partyId = id; S.confirmUndo = null; renderParty(); openSheet("sh-party"); }
   else if (act === "checkin-all") checkInAll(id);
 
-  else if (act === "open-add") openAdd(S.q.trim());
+  else if (act === "pick-host") { $("add-host").value = S.byId.get(id).name; showHosts(); } else if (act === "open-add") openAdd(S.q.trim());
   else if (act === "filter-all") setFilter("all");
   else if (act === "remove") { S.partyConfirmRemove = id; renderParty(); }
   else if (act === "remove-cancel") { S.partyConfirmRemove = null; renderParty(); }
@@ -793,7 +793,7 @@ $("btn-add").addEventListener("click", () => openAdd(""));
 function openAdd(prefill) {
   if (!S.canWrite) { toast("This account can't add people.", "bad"); return; }
   $("add-form").reset(); $("add-name").value = prefill || ""; $("add-type-e").checked = true; $("add-checkin").checked = true;
-  $("add-host-field").hidden = true; showDupes(); openSheet("sh-add");
+  $("add-host-field").hidden = true; showDupes(); showHosts(); openSheet("sh-add");
 }
 function showDupes() {
   const nn = norm($("add-name").value); const box = $("add-dupe");
@@ -802,7 +802,7 @@ function showDupes() {
   const hits = S.people.filter((p) => toks.every((t) => p.hay.includes(" " + t))).slice(0, 4);
   box.innerHTML = hits.length ? `<div class="dupe">Already on the list:<ul>${hits.map((p) => `<li><button type="button" data-act="use-existing" data-id="${esc(p.id)}">${esc(p.name)}</button> · ${p.type === "E" ? "Employee" : "Guest"}${isIn(p) ? " · checked in" : ""}</li>`).join("")}</ul></div>` : "";
 }
-$("add-name").addEventListener("input", showDupes);
+$("add-name").addEventListener("input", showDupes); function showHosts() { const nn = norm($("add-host").value), box = $("host-hits"); if (!nn) { box.innerHTML = ""; return; } const st = (p) => isIn(p) ? "Checked in" : "Not checked in yet"; const exact = (S.empByName.get(nn) || [])[0]; if (exact) { box.innerHTML = `<span class="picked">✓ Host: ${esc(exact.name)} · ${st(exact)}</span>`; return; } const toks = nn.split(" "); const hits = S.people.filter((p) => p.type === "E" && toks.every((t) => p.hay.includes(" " + t))).slice(0, 5); box.innerHTML = hits.length ? hits.map((p) => `<button type="button" data-act="pick-host" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span class="hint">${st(p)}</span></button>`).join("") : `<span class="hint">No employee on the list matches that. Check the spelling, or add the employee first.</span>`; const body = $("add-form"); body.scrollTop += $("add-host-field").getBoundingClientRect().top - body.getBoundingClientRect().top - 12; } $("add-host").addEventListener("input", showHosts); if (window.visualViewport) { const fit = () => { const v = window.visualViewport, r = document.documentElement.style; r.setProperty("--vt", v.offsetTop + "px"); r.setProperty("--vh", v.height + "px"); }; visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
 document.querySelectorAll('input[name="add-type"]').forEach((r) => r.addEventListener("change", () => { $("add-host-field").hidden = !$("add-type-g").checked; }));
 $("add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
