@@ -364,7 +364,7 @@ const store = { get(k) { try { return localStorage.getItem("guest-check-in." + k
 const S = {
   pass: store.get("pass"), device: store.get("device"), ready: false, stale: false, canWrite: true,
   list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(),
-  emps: [], empSig: "", guestByName: new Map(), people: [], byId: new Map(), guestsByHost: new Map(), empByName: new Map(),
+  emps: [], empSig: "", people: [], byId: new Map(), guestsByHost: new Map(), empByName: new Map(),
   q: "", filter: "all", confirmUndo: null, pending: new Set(),
   partyId: null, partyConfirmRemove: null,
 };
@@ -469,15 +469,15 @@ function rebuild() {
     people.push(p); byId.set(p.id, p);
   };
   S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.emps.forEach((r) => add(r, { extra: true, rsvp: /^reg|^dec/i.test(r.r) ? "Declined" : /^[12]$/.test(r.r) ? "RSVP Yes, not on guest list" : "RSVP n/a" })); S.kept.forEach((r) => add(r, { kept: true }));
-  const guestsByHost = new Map(); const empByName = new Map(); const guestByName = new Map();
+  const guestsByHost = new Map(); const empByName = new Map(); 
   for (const p of people) {
-    p.nn = normed(p.name); if (p.type === "G") guestByName.set(p.nn, p); p.sk = p.nn.replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop() + " " + p.nn; p.hn = normed(p.host);
+    p.nn = normed(p.name);  p.sk = p.nn.replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop() + " " + p.nn; p.hn = normed(p.host);
     p.hay = " " + p.nn + " " + normed(p.alias) + " ";
     if (p.type === "G" && p.hn) { if (!guestsByHost.has(p.hn)) guestsByHost.set(p.hn, []); guestsByHost.get(p.hn).push(p); }
     if (p.type === "E") { if (!empByName.has(p.nn)) empByName.set(p.nn, []); empByName.get(p.nn).push(p); }
   }
   people.sort((a, b) => byText(a.name, b.name));
-  Object.assign(S, { people, byId, guestsByHost, empByName, guestByName });
+  Object.assign(S, { people, byId, guestsByHost, empByName });
   
   
   schedule();
@@ -583,7 +583,7 @@ function rsvpPill(p) {
   const raw = p.rsvp && p.rsvp.trim();
   return `<span class="rsvp">${raw ? "RSVP " + esc(raw) : "No RSVP"}</span>`;
 }
-function sameName(p) { const g = p.type === "E" ? S.guestByName.get(p.nn) : null, e = p.type === "G" ? (S.empByName.get(p.nn) || [])[0] : null; if (g) return `<span class="hint">${isIn(g) ? "Already checked in" : "Also listed"} as ${esc(g.host)}'s guest, if this is the same person</span>`; return e ? `<span class="hint">${isIn(e) ? "Already checked in" : "Also listed"} as an employee, if this is the same person</span>` : ""; } function rowHTML(p, opts = {}) {
+ function rowHTML(p, opts = {}) {
   const c = S.ci.get(p.id); const inn = !!(c && c.in);
   const rel = relText(p);
   const badge = `<span class="badge ${p.type}">${p.type === "E" ? "Employee" : "Guest"}</span>`;
@@ -596,7 +596,7 @@ function sameName(p) { const g = p.type === "E" ? S.guestByName.get(p.nn) : null
     : (S.canWrite ? `<button class="ci" type="button" data-act="checkin" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>Check in</button>` : `<span class="hint">Not checked in</span>`);
   const confirm = S.confirmUndo === p.id && inn ? `<div class="confirm"><p>Undo check-in for <b>${esc(p.name)}</b>? ${guestsOf(p).some(isIn) ? `This also undoes their checked-in guest${guestsOf(p).filter(isIn).length > 1 ? "s" : ""}: <b>${guestsOf(p).filter(isIn).map((g) => esc(g.name)).join(", ")}</b>. Take back all their wristbands.` : "Take back their wristband if one was handed out."}</p><div class="btns"><button class="btn" type="button" data-act="keep">Keep</button><button class="btn danger" type="button" data-act="undo-yes" data-id="${esc(p.id)}">Undo check-in</button></div></div>` : "";
   const nameHtml = opts.plain ? esc(p.name) : hl(p.name);
-  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${sameName(p)}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${vipB}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
+  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${vipB}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
 }
 
 // Only touch the page when something visible changed, so another device's check-in can't swallow a tap here.
