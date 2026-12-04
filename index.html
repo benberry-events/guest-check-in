@@ -284,7 +284,7 @@ tr:last-child td { border-bottom: 0; }
       </div>
     </div>
     <div class="chips" id="chips" role="toolbar" aria-label="Filter">
-      <button class="chip" data-f="all" aria-pressed="true">Everyone<span class="num" id="c-all"></span></button>
+      <button class="chip" data-f="all" aria-pressed="true">Guest list<span class="num" id="c-all"></span></button> <button class="chip" data-f="emps" id="chip-emps" aria-pressed="false" hidden>All employees<span class="num" id="c-emps"></span></button>
       <button class="chip" data-f="expected" aria-pressed="false">Expected<span class="num" id="c-expected"></span></button>
       <button class="chip" data-f="in" aria-pressed="false">Checked in<span class="num" id="c-in"></span></button>
       <button class="chip" data-f="vip" aria-pressed="false">VIP<span class="num" id="c-vip"></span></button> <button class="chip" data-f="norsvp" aria-pressed="false">No RSVP Yes<span class="num" id="c-norsvp"></span></button>
@@ -364,7 +364,7 @@ const store = { get(k) { try { return localStorage.getItem("guest-check-in." + k
 const S = {
   pass: store.get("pass"), device: store.get("device"), ready: false, stale: false, canWrite: true,
   list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(),
-  people: [], byId: new Map(), guestsByHost: new Map(), empByName: new Map(),
+  emps: [], empSig: "", guestByName: new Map(), people: [], byId: new Map(), guestsByHost: new Map(), empByName: new Map(),
   q: "", filter: "all", confirmUndo: null, pending: new Set(),
   partyId: null, partyConfirmRemove: null,
 };
@@ -373,7 +373,7 @@ const S = {
 async function call(action, extra) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
   try {
-    const res = await fetch(SHEET_URL, { method: "POST", body: JSON.stringify({ action, pass: S.pass, device: S.device, listSig: S.listSig, stateSig: S.stateSig, ...extra }), signal: ctl.signal });
+    const res = await fetch(SHEET_URL, { method: "POST", body: JSON.stringify({ action, pass: S.pass, device: S.device, listSig: S.listSig, stateSig: S.stateSig, empSig: S.empSig, ...extra }), signal: ctl.signal });
     const r = await res.json();
     if (!r.ok) throw { code: r.error };
     return r;
@@ -383,7 +383,7 @@ function take(r) {
   if (r.list) { S.list = r.list; S.listSig = r.listSig; }
   if (r.state) { S.added = r.state.added; S.kept = r.state.kept; S.ci = new Map(Object.entries(r.state.ci)); S.stateSig = r.stateSig; }
   S.ready = true; S.stale = false; misses = 0;
-  if (r.list || r.state) rebuild(); else schedule();
+  if (r.emps) { S.emps = r.emps; S.empSig = r.empSig; } if (r.list || r.state || r.emps) rebuild(); else schedule();
 }
 
 let pollT = 0, polling = false, misses = 0, epoch = 0, lastTouch = Date.now();
@@ -428,7 +428,7 @@ async function flush() {
 /* ---------- passcode ---------- */
 function lockOut(why) {
   S.pass = ""; store.set("pass", ""); clearTimeout(pollT); epoch++;
-  Object.assign(S, { ready: false, list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(), q: "" });
+  Object.assign(S, { ready: false, emps: [], empSig: "", list: [], listSig: "", added: [], kept: [], stateSig: "", ci: new Map(), q: "" });
   $("q").value = ""; $("q-clear").hidden = true; document.querySelectorAll(".sheet-wrap").forEach((s) => { s.hidden = true; });
   $("login-pass").value = ""; $("login-device").value = S.device; $("login").hidden = false;
   loginError(why === "pass" ? "That passcode isn't right. Check it and try again." : why === "setup" ? "No door passcode has been set in the Google Sheet yet." : "");
@@ -460,24 +460,24 @@ function boot() {
 
 function setSync(cls, text) { $("sync").className = "sync " + cls; $("sync-text").textContent = text; }
 
-/* ---------- people index ---------- */
+/* ---------- people index ---------- */ const byText = new Intl.Collator(undefined, { sensitivity: "base" }).compare, normMemo = new Map(); function normed(s) { let v = normMemo.get(s); if (v === undefined) normMemo.set(s, v = norm(s)); return v; }
 function rebuild() {
   const people = []; const byId = new Map();
   const add = (r, extra) => {
     if (byId.has(r.i)) return;
-    const p = { id: r.i, name: r.n, type: r.t === "G" ? "G" : "E", rsvp: r.r || "", yes: !!r.y, vip: !!r.v, host: r.h || "", alias: r.a || "", note: r.note || "", added: false, kept: false, ...extra };
+    const p = { id: r.i, name: r.n, type: r.t === "G" ? "G" : "E", rsvp: r.r || "", yes: !!r.y, vip: !!r.v, host: r.h || "", alias: r.a || "", note: r.note || "", co: r.c || "", extra: false, added: false, kept: false, ...extra };
     people.push(p); byId.set(p.id, p);
   };
-  S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.kept.forEach((r) => add(r, { kept: true }));
-  const guestsByHost = new Map(); const empByName = new Map();
+  S.list.forEach((r) => add(r)); S.added.forEach((r) => add(r, { added: true })); S.emps.forEach((r) => add(r, { extra: true, rsvp: /^reg|^dec/i.test(r.r) ? "Declined" : /^[12]$/.test(r.r) ? "RSVP Yes, not on guest list" : "RSVP n/a" })); S.kept.forEach((r) => add(r, { kept: true }));
+  const guestsByHost = new Map(); const empByName = new Map(); const guestByName = new Map();
   for (const p of people) {
-    p.nn = norm(p.name); p.sk = p.nn.replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop() + " " + p.nn; p.hn = norm(p.host);
-    p.hay = " " + p.nn + " " + norm(p.alias) + " ";
+    p.nn = normed(p.name); if (p.type === "G") guestByName.set(p.nn, p); p.sk = p.nn.replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop() + " " + p.nn; p.hn = normed(p.host);
+    p.hay = " " + p.nn + " " + normed(p.alias) + " ";
     if (p.type === "G" && p.hn) { if (!guestsByHost.has(p.hn)) guestsByHost.set(p.hn, []); guestsByHost.get(p.hn).push(p); }
     if (p.type === "E") { if (!empByName.has(p.nn)) empByName.set(p.nn, []); empByName.get(p.nn).push(p); }
   }
-  people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  Object.assign(S, { people, byId, guestsByHost, empByName });
+  people.sort((a, b) => byText(a.name, b.name));
+  Object.assign(S, { people, byId, guestsByHost, empByName, guestByName });
   
   
   schedule();
@@ -486,14 +486,14 @@ function rebuild() {
 const isIn = (p) => { const c = S.ci.get(p.id); return !!(c && c.in); };
 
 function counts() {
-  let inN = 0, yesN = 0, arr = 0, inE = 0, inG = 0, added = 0, addedIn = 0;
+  let total = 0, emps = 0, inN = 0, yesN = 0, arr = 0, inE = 0, inG = 0, added = 0, addedIn = 0;
   for (const p of S.people) {
     const i = isIn(p);
-    if (p.yes) yesN++;
+    if (p.type === "E") emps++; if (p.extra && !i) continue; total++; if (p.yes) yesN++;
     if (p.added) added++;
     if (i) { inN++; if (p.yes) arr++; if (p.type === "E") inE++; else inG++; if (p.added) addedIn++; }
   }
-  return { total: S.people.length, inN, yesN, arr, extra: inN - arr, expected: yesN - arr, inE, inG, added, addedIn };
+  return { total, emps, inN, yesN, arr, extra: inN - arr, expected: yesN - arr, inE, inG, added, addedIn };
 }
 
 /* ---------- search & filter ---------- */
@@ -502,7 +502,7 @@ function results() {
   const f = S.filter;
   const out = [];
   for (const p of S.people) {
-    if (f === "in" && !isIn(p)) continue;
+    if (f === "in" && !isIn(p)) continue; if (f === "emps" ? p.type !== "E" : p.extra && !toks.length && !isIn(p)) continue;
     if (f === "expected" && (!p.yes || isIn(p))) continue;
     if (f === "norsvp" && p.yes) continue;
     if (f === "added" && !p.added) continue; if (f === "vip" && !p.vip) continue;
@@ -515,13 +515,13 @@ function results() {
         ok = false; break;
       }
       if (!ok) continue;
-      if (!p.nn.startsWith(toks[0])) score += 0.5;
+      if (!p.nn.startsWith(toks[0])) score += 0.5; if (p.extra) score += 10; /* people on the guest list come first */
       out.push([score, p]);
     } else out.push([0, p]);
   }
-  if (toks.length) out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name));
+  if (toks.length) out.sort((a, b) => a[0] - b[0] || byText(a[1].name, b[1].name));
   if (f === "in" && !toks.length) out.sort((a, b) => String(S.ci.get(b[1].id)?.at || "").localeCompare(String(S.ci.get(a[1].id)?.at || "")));
-  const cards = group(out); if (!toks.length && f !== "in") cards.sort((a, b) => a.sk.localeCompare(b.sk)); return cards;
+  const cards = group(out); if (!toks.length && f !== "in") cards.sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : 0)); return cards;
 }
 
 // One entry per party: a matching host brings their guests along; a guest found without their host leads their own entry.
@@ -578,12 +578,12 @@ function cardHTML(p) {
   return `<li class="party"><ul class="list">${rows}</ul>${foot}</li>`;
 }
 function rsvpPill(p) {
-  if (p.added) return "";
+  if (p.added) return ""; if (p.extra) return `<span class="rsvp">${esc(p.rsvp)}</span>${p.co ? `<span class="rel">${esc(p.co)}</span>` : ""}`;
   if (p.yes) return `<span class="rsvp yes">✓ RSVP Yes</span>`;
   const raw = p.rsvp && p.rsvp.trim();
   return `<span class="rsvp">${raw ? "RSVP " + esc(raw) : "No RSVP"}</span>`;
 }
-function rowHTML(p, opts = {}) {
+function sameName(p) { const g = p.type === "E" ? S.guestByName.get(p.nn) : null, e = p.type === "G" ? (S.empByName.get(p.nn) || [])[0] : null; if (g) return `<span class="hint">${isIn(g) ? "Already checked in" : "Also listed"} as ${esc(g.host)}'s guest, if this is the same person</span>`; return e ? `<span class="hint">${isIn(e) ? "Already checked in" : "Also listed"} as an employee, if this is the same person</span>` : ""; } function rowHTML(p, opts = {}) {
   const c = S.ci.get(p.id); const inn = !!(c && c.in);
   const rel = relText(p);
   const badge = `<span class="badge ${p.type}">${p.type === "E" ? "Employee" : "Guest"}</span>`;
@@ -596,7 +596,7 @@ function rowHTML(p, opts = {}) {
     : (S.canWrite ? `<button class="ci" type="button" data-act="checkin" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>Check in</button>` : `<span class="hint">Not checked in</span>`);
   const confirm = S.confirmUndo === p.id && inn ? `<div class="confirm"><p>Undo check-in for <b>${esc(p.name)}</b>? ${guestsOf(p).some(isIn) ? `This also undoes their checked-in guest${guestsOf(p).filter(isIn).length > 1 ? "s" : ""}: <b>${guestsOf(p).filter(isIn).map((g) => esc(g.name)).join(", ")}</b>. Take back all their wristbands.` : "Take back their wristband if one was handed out."}</p><div class="btns"><button class="btn" type="button" data-act="keep">Keep</button><button class="btn danger" type="button" data-act="undo-yes" data-id="${esc(p.id)}">Undo check-in</button></div></div>` : "";
   const nameHtml = opts.plain ? esc(p.name) : hl(p.name);
-  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${vipB}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
+  return `<li class="row${inn ? " is-in" : ""}${opts.sub ? " sub" : ""}"><button class="who" type="button" data-act="party" data-id="${esc(p.id)}"><span class="nm">${nameHtml}</span>${p.alias ? `<span class="hint">Also listed as ${hl(p.alias)}</span>` : ""}${sameName(p)}${hostLine(p)}<span class="meta">${opts.role ? `<span class="role">${esc(opts.role)}</span>` : ""}${vipB}${badge}${rsvpPill(p)}${addB}${rel ? `<span class="rel">${esc(rel)}</span>` : ""}</span></button><div class="act">${action}</div>${confirm}</li>`;
 }
 
 // Only touch the page when something visible changed, so another device's check-in can't swallow a tap here.
@@ -621,7 +621,7 @@ function render() {
   $("m-extra").style.width = (c.extra / denom * 100) + "%";
   $("meter").setAttribute("aria-label", `${c.inN} checked in; ${c.arr} of ${c.yesN} RSVP Yes have arrived`);
   $("c-all").textContent = fmt(c.total); $("c-in").textContent = fmt(c.inN); $("c-expected").textContent = fmt(c.expected);
-  $("c-vip").textContent = fmt(S.people.filter((p) => p.vip).length); $("c-norsvp").textContent = fmt(c.total - c.yesN); $("c-added").textContent = fmt(c.added);
+  $("c-vip").textContent = fmt(S.people.filter((p) => p.vip).length); $("c-emps").textContent = fmt(c.emps); $("chip-emps").hidden = !S.emps.length; if (S.filter === "emps" && S.ready && !S.emps.length) setFilter("all"); $("c-norsvp").textContent = fmt(c.total - c.yesN); $("c-added").textContent = fmt(c.added);
 
   document.querySelector(".top").classList.toggle("searching", !!S.q.trim());
   setSync(S.stale ? "warn" : S.ready ? "live" : "", S.stale ? "Can't reach list" : S.ready ? "Live" : "Loading list");
@@ -673,7 +673,7 @@ function renderParty() {
   h += `<ul class="list">${members.map((m) => rowHTML(m, { plain: true })).join("")}</ul>`;
   const c = S.ci.get(p.id);
   const det = [];
-  if (p.rsvp && !p.added) det.push(`RSVP answer: <b>${esc(p.rsvp)}</b>`);
+  if (p.rsvp && !p.added && !p.extra) det.push(`RSVP answer: <b>${esc(p.rsvp)}</b>`);
   if (p.note) det.push(`Note: ${esc(p.note)}`);
   if (c && c.in) det.push(`Checked in at ${esc(timeOf(c.at))}${c.by ? " on " + esc(c.by) : ""}`);
   else if (c && c.undoneAt) det.push(`Check-in undone at ${esc(timeOf(c.undoneAt))}`);
@@ -802,7 +802,7 @@ function showDupes() {
   const hits = S.people.filter((p) => toks.every((t) => p.hay.includes(" " + t))).slice(0, 4);
   box.innerHTML = hits.length ? `<div class="dupe">Already on the list:<ul>${hits.map((p) => `<li><button type="button" data-act="use-existing" data-id="${esc(p.id)}">${esc(p.name)}</button> · ${p.type === "E" ? "Employee" : "Guest"}${isIn(p) ? " · checked in" : ""}</li>`).join("")}</ul></div>` : "";
 }
-$("add-name").addEventListener("input", showDupes); function showHosts() { const nn = norm($("add-host").value), box = $("host-hits"); if (!nn) { box.innerHTML = ""; return; } const st = (p) => isIn(p) ? "Checked in" : "Not checked in yet"; const exact = (S.empByName.get(nn) || [])[0]; if (exact) { box.innerHTML = `<span class="picked">✓ Host: ${esc(exact.name)} · ${st(exact)}</span>`; return; } const toks = nn.split(" "); const hits = S.people.filter((p) => p.type === "E" && toks.every((t) => p.hay.includes(" " + t))).slice(0, 5); box.innerHTML = hits.length ? hits.map((p) => `<button type="button" data-act="pick-host" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span class="hint">${st(p)}</span></button>`).join("") : `<span class="hint">No employee on the list matches that. Check the spelling, or add the employee first.</span>`; const body = $("add-form"); body.scrollTop += $("add-host-field").getBoundingClientRect().top - body.getBoundingClientRect().top - 12; } $("add-host").addEventListener("input", showHosts); if (window.visualViewport) { const fit = () => { const v = window.visualViewport, r = document.documentElement.style; r.setProperty("--vt", v.offsetTop + "px"); r.setProperty("--vh", v.height + "px"); }; visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
+$("add-name").addEventListener("input", showDupes); function showHosts() { const nn = norm($("add-host").value), box = $("host-hits"); if (!nn) { box.innerHTML = ""; return; } const st = (p) => isIn(p) ? "Checked in" : "Not checked in yet"; const exact = (S.empByName.get(nn) || [])[0]; if (exact) { box.innerHTML = `<span class="picked">✓ Host: ${esc(exact.name)} · ${st(exact)}</span>`; return; } const toks = nn.split(" "); const hits = S.people.filter((p) => p.type === "E" && toks.every((t) => p.hay.includes(" " + t))).slice(0, 5); box.innerHTML = hits.length ? hits.map((p) => `<button type="button" data-act="pick-host" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span class="hint">${p.extra ? esc(p.rsvp) + " · " : ""}${st(p)}</span></button>`).join("") : `<span class="hint">No employee on the list matches that. Check the spelling, or add the employee first.</span>`; const body = $("add-form"); body.scrollTop += $("add-host-field").getBoundingClientRect().top - body.getBoundingClientRect().top - 12; } $("add-host").addEventListener("input", showHosts); if (window.visualViewport) { const fit = () => { const v = window.visualViewport, r = document.documentElement.style; r.setProperty("--vt", v.offsetTop + "px"); r.setProperty("--vh", v.height + "px"); }; visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
 document.querySelectorAll('input[name="add-type"]').forEach((r) => r.addEventListener("change", () => { $("add-host-field").hidden = !$("add-type-g").checked; }));
 $("add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
